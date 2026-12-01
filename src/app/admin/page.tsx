@@ -11,6 +11,7 @@ interface School {
   name: string;
   location?: string;
   area?: string;
+  classes?: string[];
   subjects?: string[];
 }
 
@@ -90,6 +91,7 @@ export default function AdminPage() {
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [newSchoolName, setNewSchoolName] = useState("");
   const [newSchoolLocation, setNewSchoolLocation] = useState("");
+  const [newClassInputs, setNewClassInputs] = useState<{ [key: string | number]: string }>({});
   const [newBookInputs, setNewBookInputs] = useState<{ [key: string | number]: string }>({});
 
   // Settings & Date Limits State (Strictly from Neon DB)
@@ -142,6 +144,11 @@ export default function AdminPage() {
         name: s.name,
         location: s.location || "",
         area: s.area || s.location || "",
+        classes: Array.isArray(s.classes)
+          ? s.classes
+          : typeof s.classes === "string"
+          ? JSON.parse(s.classes || "[]")
+          : [],
         subjects: Array.isArray(s.subjects)
           ? s.subjects
           : typeof s.subjects === "string"
@@ -373,7 +380,7 @@ export default function AdminPage() {
     saveSettingsPayload(settings);
   }
 
-  // --- Dynamic Schools & Books Management (100% Database Driven) ---
+  // --- Dynamic Schools, Classes & Books Management (100% Database Driven) ---
   async function handleAddSchool(e: React.FormEvent) {
     e.preventDefault();
     if (!newSchoolName.trim()) return;
@@ -385,6 +392,7 @@ export default function AdminPage() {
         body: JSON.stringify({
           name: newSchoolName.trim(),
           location: newSchoolLocation.trim(),
+          classes: [],
           subjects: [],
         }),
       });
@@ -396,6 +404,7 @@ export default function AdminPage() {
           name: data.school.name,
           location: data.school.location || "",
           area: data.school.area || data.school.location || "",
+          classes: [],
           subjects: [],
         };
         setSchools((prev) => [...prev, addedSchool]);
@@ -432,6 +441,61 @@ export default function AdminPage() {
     }
   }
 
+  async function handleAddClassToSchool(schoolId: string | number) {
+    const classTitle = (newClassInputs[schoolId] || "").trim();
+    if (!classTitle) return;
+
+    const targetSchool = schools.find((s) => s.id === schoolId);
+    if (!targetSchool) return;
+
+    const updatedClasses = [...(targetSchool.classes || []), classTitle];
+
+    try {
+      const res = await fetch("/api/schools", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: schoolId, classes: updatedClasses }),
+      });
+
+      if (res.ok) {
+        setSchools((prev) =>
+          prev.map((s) => (s.id === schoolId ? { ...s, classes: updatedClasses } : s))
+        );
+        setNewClassInputs((prev) => ({ ...prev, [schoolId]: "" }));
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Failed to add class.");
+      }
+    } catch {
+      alert("Network error: Could not add class.");
+    }
+  }
+
+  async function handleDeleteClassFromSchool(schoolId: string | number, index: number) {
+    const targetSchool = schools.find((s) => s.id === schoolId);
+    if (!targetSchool) return;
+
+    const updatedClasses = (targetSchool.classes || []).filter((_, i) => i !== index);
+
+    try {
+      const res = await fetch("/api/schools", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: schoolId, classes: updatedClasses }),
+      });
+
+      if (res.ok) {
+        setSchools((prev) =>
+          prev.map((s) => (s.id === schoolId ? { ...s, classes: updatedClasses } : s))
+        );
+      } else {
+        alert("Failed to remove class.");
+      }
+    } catch {
+      alert("Network error: Could not remove class.");
+    }
+  }
+
   async function handleAddBookToSchool(schoolId: string | number) {
     const bookTitle = (newBookInputs[schoolId] || "").trim();
     if (!bookTitle) return;
@@ -454,7 +518,8 @@ export default function AdminPage() {
         );
         setNewBookInputs((prev) => ({ ...prev, [schoolId]: "" }));
       } else {
-        alert("Failed to add book.");
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Failed to add book.");
       }
     } catch {
       alert("Network error: Could not add book.");
@@ -669,10 +734,10 @@ export default function AdminPage() {
                   </span>
                 </div>
                 <h3 className="mt-3 text-lg font-black text-slate-900">
-                  Manage Schools & Books
+                  Manage Schools, Classes & Books
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Add or delete schools and edit syllabus books stored in Neon.
+                  Add or delete schools and edit classes and syllabus books stored in Neon.
                 </p>
               </div>
 
@@ -853,7 +918,7 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* VIEW 2: SCHOOLS & SUBJECTS (100% DATABASE DRIVEN, ZERO HARDCODED LISTS) */}
+        {/* VIEW 2: SCHOOLS, CLASSES & SUBJECTS (100% DATABASE DRIVEN, ZERO HARDCODED LISTS) */}
         {selectedBox === "schools" && (
           <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
@@ -866,10 +931,10 @@ export default function AdminPage() {
                   ← Back to Overview
                 </button>
                 <h3 className="text-2xl font-black text-slate-900">
-                  Schools & Syllabus Books
+                  Schools, Classes & Syllabus Books
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Only schools and books you add here are stored in Neon and displayed on the storefront.
+                  Only schools, classes, and books you add here are stored in Neon and displayed on the storefront.
                 </p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
@@ -912,7 +977,7 @@ export default function AdminPage() {
                 </p>
               ) : (
                 schools.map((s) => (
-                  <div key={s.id} className="py-5">
+                  <div key={s.id} className="py-5 space-y-4">
                     <div className="flex items-center justify-between">
                       <div>
                         <h4 className="font-bold text-sm text-slate-900">{s.name}</h4>
@@ -929,55 +994,118 @@ export default function AdminPage() {
                       </button>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {(s.subjects || []).length === 0 ? (
-                        <span className="text-xs text-slate-400 italic">
-                          No books added yet. Add books below.
-                        </span>
-                      ) : (
-                        (s.subjects || []).map((sub, idx) => (
-                          <span
-                            key={idx}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-xs font-medium text-blue-700"
-                          >
-                            {sub}
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteBookFromSchool(s.id, idx)}
-                              className="text-blue-400 hover:text-red-600 font-bold cursor-pointer text-xs leading-none"
-                              title="Delete this book"
-                            >
-                              ×
-                            </button>
+                    {/* Classes / Standards Section */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Classes / Standards
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {(s.classes || []).length === 0 ? (
+                          <span className="text-xs text-slate-400 italic">
+                            No classes added yet. Add classes below (e.g. Class 1, Class 10).
                           </span>
-                        ))
-                      )}
+                        ) : (
+                          (s.classes || []).map((cls, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-semibold text-indigo-700"
+                            >
+                              {cls}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteClassFromSchool(s.id, idx)}
+                                className="text-indigo-400 hover:text-red-600 font-bold cursor-pointer text-xs leading-none"
+                                title="Delete this class"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Type class (e.g. Class 1, LKG)..."
+                          value={newClassInputs[s.id] || ""}
+                          onChange={(e) =>
+                            setNewClassInputs({ ...newClassInputs, [s.id]: e.target.value })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleAddClassToSchool(s.id);
+                            }
+                          }}
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:border-indigo-600 focus:outline-none w-72"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => handleAddClassToSchool(s.id)}
+                          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 transition cursor-pointer"
+                        >
+                          + Add Class
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="mt-3 flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="Type book or subject title..."
-                        value={newBookInputs[s.id] || ""}
-                        onChange={(e) =>
-                          setNewBookInputs({ ...newBookInputs, [s.id]: e.target.value })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            handleAddBookToSchool(s.id);
-                          }
-                        }}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:border-indigo-600 focus:outline-none w-72"
-                      />
+                    {/* Books / Subjects Section */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Syllabus Books / Subjects
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {(s.subjects || []).length === 0 ? (
+                          <span className="text-xs text-slate-400 italic">
+                            No books added yet. Add books below.
+                          </span>
+                        ) : (
+                          (s.subjects || []).map((sub, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-xs font-medium text-blue-700"
+                            >
+                              {sub}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteBookFromSchool(s.id, idx)}
+                                className="text-blue-400 hover:text-red-600 font-bold cursor-pointer text-xs leading-none"
+                                title="Delete this book"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleAddBookToSchool(s.id)}
-                        className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-black transition cursor-pointer"
-                      >
-                        + Add Book
-                      </button>
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Type book or subject title..."
+                          value={newBookInputs[s.id] || ""}
+                          onChange={(e) =>
+                            setNewBookInputs({ ...newBookInputs, [s.id]: e.target.value })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleAddBookToSchool(s.id);
+                            }
+                          }}
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:border-indigo-600 focus:outline-none w-72"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => handleAddBookToSchool(s.id)}
+                          className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-black transition cursor-pointer"
+                        >
+                          + Add Book
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))
