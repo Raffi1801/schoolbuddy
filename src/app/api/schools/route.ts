@@ -4,9 +4,21 @@ import { requireAdmin } from "@/lib/adminGuard";
 
 export const dynamic = "force-dynamic";
 
+async function ensureSchoolColumns() {
+  await database`
+    ALTER TABLE schools
+    ADD COLUMN IF NOT EXISTS area TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS classes JSONB DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS subjects JSONB DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS books JSONB DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+  `;
+}
+
 // 1. Read schools & syllabus books strictly from Neon
 export async function GET() {
   try {
+    await ensureSchoolColumns();
     const schools = await database`
       SELECT *
       FROM schools
@@ -15,6 +27,7 @@ export async function GET() {
 
     return NextResponse.json({ schools: schools ?? [] });
   } catch (err: any) {
+    console.error("GET /api/schools error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
@@ -25,12 +38,19 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
+    await ensureSchoolColumns();
     const body = await req.json();
     const { name, location, area, classes, subjects, books } = body;
 
     if (!name || typeof name !== "string") {
       return NextResponse.json({ error: "School name is required" }, { status: 400 });
     }
+
+    const initialBooks = Array.isArray(subjects)
+      ? subjects
+      : Array.isArray(books)
+      ? books
+      : [];
 
     const inserted = await database`
       INSERT INTO schools (name, location, area, classes, subjects, books, updated_at)
@@ -39,8 +59,8 @@ export async function POST(req: NextRequest) {
         ${location || area || ""},
         ${area || location || ""},
         ${JSON.stringify(classes ?? [])}::jsonb,
-        ${JSON.stringify(subjects ?? [])}::jsonb,
-        ${JSON.stringify(books ?? [])}::jsonb,
+        ${JSON.stringify(initialBooks)}::jsonb,
+        ${JSON.stringify(initialBooks)}::jsonb,
         NOW()
       )
       RETURNING *
@@ -48,6 +68,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, school: inserted[0] });
   } catch (err: any) {
+    console.error("POST /api/schools error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
@@ -58,6 +79,7 @@ async function updateSchoolHandler(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
+    await ensureSchoolColumns();
     const body = await req.json();
     const { id, name, location, area, classes, subjects, books } = body;
 
@@ -65,26 +87,45 @@ async function updateSchoolHandler(req: NextRequest) {
       return NextResponse.json({ error: "School ID is required" }, { status: 400 });
     }
 
+    const existing = await database`
+      SELECT * FROM schools WHERE id = ${id} LIMIT 1
+    `;
+
+    if (existing.length === 0) {
+      return NextResponse.json({ error: "School not found" }, { status: 404 });
+    }
+
+    const current = existing[0];
+    const nextName = name !== undefined ? String(name).trim() : current.name;
+    const nextLocation = location !== undefined ? String(location) : current.location;
+    const nextArea = area !== undefined ? String(area) : nextLocation;
+    const nextClasses = classes !== undefined ? classes : current.classes ?? [];
+
+    // Sync subjects and books so both columns stay identical
+    const nextSubjects =
+      subjects !== undefined
+        ? subjects
+        : books !== undefined
+        ? books
+        : current.subjects ?? current.books ?? [];
+
     const updated = await database`
       UPDATE schools
       SET
-        name = COALESCE(${name ?? null}, name),
-        location = COALESCE(${location ?? null}, location),
-        area = COALESCE(${area ?? null}, area),
-        classes = COALESCE(${classes ? JSON.stringify(classes) : null}::jsonb, classes),
-        subjects = COALESCE(${subjects ? JSON.stringify(subjects) : null}::jsonb, subjects),
-        books = COALESCE(${books ? JSON.stringify(books) : null}::jsonb, books),
+        name = ${nextName},
+        location = ${nextLocation},
+        area = ${nextArea},
+        classes = ${JSON.stringify(nextClasses)}::jsonb,
+        subjects = ${JSON.stringify(nextSubjects)}::jsonb,
+        books = ${JSON.stringify(nextSubjects)}::jsonb,
         updated_at = NOW()
       WHERE id = ${id}
       RETURNING *
     `;
 
-    if (updated.length === 0) {
-      return NextResponse.json({ error: "School not found" }, { status: 404 });
-    }
-
     return NextResponse.json({ success: true, school: updated[0] });
   } catch (err: any) {
+    console.error("PATCH/PUT /api/schools error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
@@ -118,6 +159,7 @@ export async function DELETE(req: NextRequest) {
     await database`DELETE FROM schools WHERE id = ${id}`;
     return NextResponse.json({ success: true });
   } catch (err: any) {
+    console.error("DELETE /api/schools error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
