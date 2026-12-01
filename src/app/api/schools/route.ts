@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/adminGuard";
 
 export const dynamic = "force-dynamic";
 
-// 1. Read schools, classes & books strictly from Neon (zero hardcoded fallbacks)
+// 1. Read schools & syllabus books strictly from Neon
 export async function GET() {
   try {
     const schools = await database`
@@ -19,7 +19,7 @@ export async function GET() {
   }
 }
 
-// 2. Add a new school/books entry (Admin only)
+// 2. Add a new school (Admin only)
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin(req);
   if (auth.error) return auth.error;
@@ -52,8 +52,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// 3. Modify existing school, classes, or books (Admin only)
-export async function PUT(req: NextRequest) {
+// 3. Modify existing school, classes, or books (Supports both PATCH and PUT)
+async function updateSchoolHandler(req: NextRequest) {
   const auth = await requireAdmin(req);
   if (auth.error) return auth.error;
 
@@ -89,6 +89,14 @@ export async function PUT(req: NextRequest) {
   }
 }
 
+export async function PATCH(req: NextRequest) {
+  return updateSchoolHandler(req);
+}
+
+export async function PUT(req: NextRequest) {
+  return updateSchoolHandler(req);
+}
+
 // 4. Delete a school entry (Admin only)
 export async function DELETE(req: NextRequest) {
   const auth = await requireAdmin(req);
@@ -96,7 +104,12 @@ export async function DELETE(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const id = searchParams.get("id");
+    let id = searchParams.get("id");
+
+    if (!id) {
+      const body = await req.json().catch(() => ({}));
+      id = body?.id ? String(body.id) : null;
+    }
 
     if (!id) {
       return NextResponse.json({ error: "School ID is required" }, { status: 400 });
