@@ -2,6 +2,7 @@
 
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 
 function LoginFormContent() {
   const router = useRouter();
@@ -148,19 +149,7 @@ function LoginFormContent() {
 
   return (
     <div className="relative min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-100 overflow-hidden">
-      {/* Ambient Blurred Backdrop for Mobile (prevents harsh black bars) */}
-      <video
-        autoPlay
-        loop
-        muted
-        playsInline
-        aria-hidden="true"
-        className="absolute inset-0 h-full w-full object-cover scale-110 blur-xl opacity-50 pointer-events-none md:hidden"
-      >
-        <source src="/videos/login-bg.mp4" type="video/mp4" />
-      </video>
-
-      {/* Main Looping Background Video: Zoomed-out (object-contain) on mobile, full-bleed on desktop */}
+      {/* Looping Background Video */}
       <video
         autoPlay
         loop
@@ -168,7 +157,7 @@ function LoginFormContent() {
         playsInline
         preload="auto"
         poster="/images/schoolbuddy.jpg"
-        className="absolute inset-0 h-full w-full object-contain md:object-cover pointer-events-none"
+        className="absolute inset-0 h-full w-full object-cover pointer-events-none"
       >
         <source src="/videos/login-bg.mp4" type="video/mp4" />
       </video>
@@ -384,9 +373,10 @@ function LoginFormContent() {
               </button>
             </div>
           )}
+          </div>
         </div>
       </div>
-    </div>
+
   );
 }
 
