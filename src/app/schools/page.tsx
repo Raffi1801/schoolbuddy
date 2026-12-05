@@ -114,15 +114,15 @@ export default function SchoolsCatalogPage() {
                   <Link
                     key={`${school.id ?? "s"}-${index}`}
                     href={`/classes?school=${encodeURIComponent(school.name)}`}
-                    className="group rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs hover:border-indigo-500 hover:shadow-md transition"
+                    className="group rounded-2xl border border-slate-200/80 bg-white/40 backdrop-blur-[2px] p-5 shadow-xs hover:border-indigo-500 hover:bg-white/30 hover:shadow-md transition"
                   >
                     <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition">
                       {school.name}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs font-medium text-slate-700 mt-0.5">
                       {school.location || school.area || "Tuni"}
                     </p>
-                    <span className="mt-4 inline-block text-xs font-bold text-indigo-600">
+                    <span className="mt-4 inline-block text-xs font-bold text-indigo-700">
                       Select School →
                     </span>
                   </Link>
