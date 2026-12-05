@@ -373,15 +373,10 @@ function LoginFormContent() {
               </button>
             </div>
           )}
-
-          <div className="pt-2">
-            <Link href="/schools" className="text-xs text-white/80 hover:text-cyan-300">
-              ← Browse Schools Catalog
-            </Link>
           </div>
         </div>
       </div>
-    </div>
+
   );
 }
 
